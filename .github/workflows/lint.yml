@@ -1,0 +1,15 @@
+# Checks the scripts for mistakes without running them.
+name: Scripts
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: find . -name '*.sh' -print0 | xargs -0 shellcheck -S warning

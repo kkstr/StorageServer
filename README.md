@@ -1,0 +1,66 @@
+# StorageServer
+
+The shared drive at k's home, container 112 on Proxmox: what it is, how it is made, and how to make it again. The cluster around it is in
+[ServerDocumentation](https://github.com/kkstr/ServerDocumentation). **No passwords and none of the files belong in here.**
+
+It is for photos and ordinary files (k, 2026-12-25). **CAD files stay in PDMLite** (k), where they have versions and
+check-out. k chose a container with Samba and 500 GB. The other settings are Claude's proposal.
+
+| | |
+| --- | --- |
+| Where | Container 112, `nas`, on `pve`. Debian 13, without rights on the node, 2 threads, 1 GB memory, 8 GB disk |
+| Files | 500 GB on a volume of its own, `/srv/files` inside. It only takes what is used from `pve`, and gives it back after deleting |
+| Address | `192.168.0.15`, set in the container. Network card `BC:24:11:5A:0E:15`, the same after a rebuild. **Not reserved on the modem yet** |
+| In Windows | `\\nas\krist` and `\\nas\shared` |
+| On Apple devices | `smb://nas.local`. Not tried |
+| Folders | `krist` only for k, `shared` for everyone with a password |
+| Who gets in | Only from home, only with a password. Nobody logs in to the container itself, and it has no SSH |
+| Deleted files | Go to `Deleted files` in the same folder, for 30 days. **What is overwritten isn't kept** |
+| Protocol | SMB 3 or newer. The files aren't encrypted on the disk |
+| Way in | On `pve`: `pct enter 112` |
+| Watched | [`pve`](https://github.com/kkstr/VaultServer/blob/main/monitor/README.md) reports when it stops or a disk is 85% full. [The Pi](https://github.com/kkstr/VaultAssist/blob/main/gatus/README.md) checks port 445, once its part is installed |
+
+There is no second copy of these files. RAID covers a failed drive, nothing else.
+
+## Passwords
+
+k types them, and keeps them in Dashlane. The same command changes one. From the main PC:
+
+```bash
+ssh -t root@192.168.0.10 pct exec 112 -- smbpasswd -a krist
+```
+
+**Another person:** add the name to `people=` in [create.sh](create.sh), copy it to `pve`, run it with `--apply`, and set their password in the same way.
+
+## Make it larger
+
+It can grow while it runs, and not shrink. First see what is free on `pve` with `pvesm status`: its storage is shared with `vault`.
+
+```bash
+pct set 112 --protection 0 && pct resize 112 mp0 +100G; pct set 112 --protection 1
+```
+
+## Build it again
+
+From a clone on the main PC, copy the two scripts to `pve`:
+
+```bash
+ssh root@192.168.0.10 mkdir -p StorageServer
+scp create.sh test.sh root@192.168.0.10:StorageServer/
+```
+
+Then on `pve`. The same two steps bring a changed setting to the container, without touching the files:
+
+```bash
+bash StorageServer/create.sh             # checks, changes nothing
+bash StorageServer/create.sh --apply     # about 3 minutes the first time
+bash StorageServer/test.sh               # tries it over the network with a temporary person. Safe with files on it
+```
+
+Then the passwords. **Deleting the container also deletes the files,** which is why Proxmox refuses it (`protection: 1`). To keep them, make the
+new container first and move the volume to it with `pct move-volume 112 mp0 --target-vmid NEW --target-volume mp0`. Not tried.
+
+## What has been tried
+
+On 2026-12-25: everything in [test.sh](test.sh), a person's own private folder, a restart, and that 2 GB given up by deleting went back to `pve`.
+The main PC finds it by name. **Not tried:** Explorer, a phone, and the speed over the network.
