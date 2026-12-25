@@ -20,6 +20,8 @@ template=debian-13-standard_13.6-1_amd64.tar.zst
 size=500 # GB for the files, on a volume of its own. It can be made larger later, not smaller.
 people=(krist) # Each gets a private folder. Add a name here, run this again, and set their password.
 shared_login=shared # One login for everyone else at home (k, 2026-12-25). It only gets the folder "shared".
+bulk=BADCF170DCF12773 # The 4 TB disk in pve for moving large data (k, 2026-12-25). It came with files on it, so it is never formatted.
+bulk_owner=krist # The only one who gets in, because of those files.
 keep_deleted=30 # Days that deleted files stay in "Deleted files".
 
 fail() { echo "refused: $*" >&2; exit 1; }
@@ -80,8 +82,21 @@ END
         printf '\n[%s]\ncomment = Only for %s\npath = /srv/files/%s\nvalid users = %s\nread only = no\ncreate mask = 0600\ndirectory mask = 0700\n' \
             "$person" "$person" "$person" "$person"
     done
+    printf '\n[bulk]\ncomment = 4 TB disk for moving large data\npath = /srv/bulk\nvalid users = %s\nread only = no\ncreate mask = 0600\ndirectory mask = 0700\n' "$bulk_owner"
     printf '\n[shared]\ncomment = For everyone with a password\npath = /srv/files/shared\nvalid users = @family\nforce group = family\nread only = no\ncreate mask = 0660\ndirectory mask = 0770\n'
 }
+bulk_there() { [ -e "/dev/disk/by-uuid/$bulk" ]; }
+# In the container, a person's number is 100000 lower than on the node. "nofail" lets the node start without the disk.
+bulk_line() {
+    echo "UUID=$bulk /mnt/bulk ntfs3 uid=$((100000 + $(inside id -u "$bulk_owner"))),gid=$((100000 + $(inside id -g "$bulk_owner"))),fmask=0177,dmask=0077,windows_names,noatime,nodev,nosuid,noexec,nofail,x-systemd.device-timeout=30s,x-systemd.before=pve-guests.service 0 0"
+}
+bulk_line_there() { grep -qxF "$(bulk_line)" /etc/fstab; }
+bulk_mounted() { [ "$(findmnt -no UUID /mnt/bulk)" = "$bulk" ] && findmnt -no OPTIONS /mnt/bulk | grep -qE '^rw(,|$)'; }
+# Its own permissions say little, because what is on it can bring its own. The settings of Samba keep everybody else out.
+bulk_inside() { [ "$(inside findmnt -no FSTYPE /srv/bulk)" = ntfs3 ] && [ "$(inside stat -c '%U' /srv/bulk)" = "$bulk_owner" ]; }
+bulk_only_owner() { [ "$(inside testparm -s --section-name=bulk --parameter-name='valid users' 2>/dev/null)" = "$bulk_owner" ]; }
+# Without the disk, nothing may be written into the empty folder, because that would fill the node's own disk.
+bulk_folder_safe() { [ "$(findmnt -no TARGET -T /mnt/bulk)" != / ] || [ "$(stat -c '%u %a' /mnt/bulk)" = "0 755" ]; }
 conf_is_right() { [ "$(inside cat /etc/samba/smb.conf)" = "$(smb_conf)" ]; }
 has_password() { inside pdbedit -L | grep "^$1:" >/dev/null; }
 volume_there() { inside findmnt -n /srv/files; }
@@ -112,6 +127,15 @@ works() {
     installed >/dev/null || return 0
     result "$(yes_if conf_is_right)" "Samba's settings are the ones here"
     result "$(yes_if folders_right)" "each folder is only for the people it belongs to"
+    if bulk_there; then
+        result "$(yes_if bulk_line_there)" "the node connects the 4 TB disk when it starts"
+        result "$(yes_if bulk_mounted)" "the 4 TB disk is connected, and can be written to"
+        result "$(yes_if bulk_inside)" "it is in the container"
+        result "$(yes_if bulk_only_owner)" "only $bulk_owner can open it"
+    else
+        result no "the 4 TB disk"
+    fi
+    result "$(yes_if bulk_folder_safe)" "without that disk, nothing is written in its place"
     result "$(yes_if only_shared)" "the login $shared_login exists, for the shared folder only"
     result "$(yes_if services_run)" "the services run"
     result "$(yes_if cleans_up)" "the recycle bins were emptied without an error, if it was their time yet"
@@ -186,6 +210,30 @@ inside sh -ec '
     # If somebody else could not write here, what they delete would be gone at once. "install -d" also puts right one that is there.
     install -d -g family -m 2770 "/srv/files/shared/Deleted files"' sh "$shared_login" "${people[@]}"
 
+# The 4 TB disk is only connected, never formatted or repaired. The rest works without it.
+if [ ! -d /mnt/bulk ]; then install -d -m 755 /mnt/bulk; fi
+if ! bulk_line_there; then
+    cp -p /etc/fstab "/etc/fstab.before-bulk-$(date +%s)"
+    { grep -vE '^[^#[:space:]]+[[:space:]]+/mnt/bulk[[:space:]]' /etc/fstab; bulk_line; } >/etc/fstab.new
+    chmod 644 /etc/fstab.new
+    mv /etc/fstab.new /etc/fstab
+    systemctl daemon-reload
+fi
+if bulk_there && ! findmnt /mnt/bulk >/dev/null; then mount /mnt/bulk || echo "The 4 TB disk did not connect."; fi
+if ! has 'mp1: /mnt/bulk,mp=/srv/bulk'; then
+    # Proxmox refuses this while the protection is on. It comes back on at once, also if this fails.
+    trap 'pct set "$id" --protection 1' EXIT
+    pct set "$id" --protection 0
+    pct set "$id" --mp1 /mnt/bulk,mp=/srv/bulk
+    pct set "$id" --protection 1
+    trap - EXIT
+fi
+if bulk_there && ! bulk_inside 2>/dev/null; then
+    echo "Restarting the container, so that it sees the disk."
+    pct reboot "$id"
+    for _ in $(seq 30); do if bulk_inside 2>/dev/null; then break; fi; sleep 1; done
+fi
+
 if ! conf_is_right 2>/dev/null; then
     smb_conf | inside sh -ec 'cat >/etc/samba/smb.conf.new; testparm -s /etc/samba/smb.conf.new >/dev/null 2>/tmp/testparm || { cat /tmp/testparm; exit 1; }
         mv /etc/samba/smb.conf.new /etc/samba/smb.conf'
@@ -198,7 +246,7 @@ inside sh -ec 'cat >/usr/local/sbin/empty-deleted && chmod 755 /usr/local/sbin/e
 #!/bin/sh
 # Deletes for good what was deleted more than so many days ago. Written by StorageServer/create.sh.
 set -eu
-for bin in /srv/files/*/"Deleted files"; do
+for bin in /srv/files/*/"Deleted files" /srv/bulk/"Deleted files"; do
     [ -d "\$bin" ] && [ ! -L "\$bin" ] || continue
     find "\$bin" -mindepth 1 ! -type d -ctime "+\${1:-$keep_deleted}" -delete
     find "\$bin" -mindepth 1 -type d -empty -delete
