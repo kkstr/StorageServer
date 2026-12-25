@@ -10,10 +10,11 @@ check-out. k chose a container with Samba and 500 GB. The other settings are Cla
 | --- | --- |
 | Where | Container 112, `nas`, on `pve`. Debian 13, without rights on the node, 2 threads, 1 GB memory, 8 GB disk |
 | Files | 500 GB on a volume of its own, `/srv/files` inside. It only takes what is used from `pve`, and gives it back after deleting |
+| 4 TB disk | Bulk storage for moving large data (k, 2026-12-25): a single SATA disk in `pve`, connected at `/mnt/bulk` there and `/srv/bulk` inside. It came with files on it, so it keeps its Windows format (NTFS) and is never formatted. **It has no RAID** |
 | Address | `192.168.0.15`, set in the container. Network card `BC:24:11:5A:0E:15`, the same after a rebuild. Reserved on the modem by k on 2026-12-25 |
-| In Windows | `\\nas\krist` and `\\nas\shared` |
+| In Windows | `\\nas\krist`, `\\nas\shared` and `\\nas\bulk` |
 | On Apple devices | `smb://nas.local`. Not tried |
-| Folders | `krist` only for k, `shared` for everyone with a password |
+| Folders | `krist` only for k, `shared` for everyone with a password, `bulk` only for k (Claude's choice, because of the files that are on it) |
 | Shared login | `shared`, for everyone else at home (k, 2026-12-25). It opens only the folder `shared`, where it can also change and delete |
 | Who gets in | Only from home, only with a password. Nobody logs in to the container itself, and it has no SSH |
 | Deleted files | Go to `Deleted files` in the same folder, for 30 days. **What is overwritten isn't kept** |
@@ -21,7 +22,14 @@ check-out. k chose a container with Samba and 500 GB. The other settings are Cla
 | Way in | On `pve`: `pct enter 112` |
 | Watched | [`pve`](https://github.com/kkstr/VaultServer/blob/main/monitor/README.md) reports when it stops or a disk is 85% full. [The Pi](https://github.com/kkstr/VaultAssist/blob/main/gatus/README.md) checks port 445 |
 
-There is no second copy of these files. RAID covers a failed drive, nothing else.
+There is no second copy of these files. RAID covers a failed drive, nothing else, and not the 4 TB disk: if that one fails, what is on it is gone.
+
+## The 4 TB disk
+
+- **Without it, the rest should work:** `pve` and `nas` start, and `bulk` is an empty folder that nothing can be written to. Not tried.
+- **Deleted files** stay in its own `Deleted files` for 30 days and take up space until then. To get it back sooner, delete them there too.
+- **To take it out:** turn `pve` off first. It can be read in any Windows PC.
+- The protection of the container is lifted for a moment when `create.sh` first adds the disk, because Proxmox refuses that otherwise.
 
 ## Passwords
 
@@ -72,4 +80,5 @@ new container first and move the volume to it with `pct move-volume 112 mp0 --ta
 ## What has been tried
 
 On 2026-12-25: everything in [test.sh](test.sh), a person's own private folder, a restart, and that 2 GB given up by deleting went back to `pve`.
-The main PC finds it by name. **Not tried:** Explorer, a phone, and the speed over the network.
+The main PC finds it by name. From the main PC a file of 1 GB went to `bulk` and came back the same, at about 70 MB a second each way. An odd name, renaming and the recycle bin
+work there too. **Not tried:** a restart of `pve` with the 4 TB disk, Explorer and a phone.
