@@ -1,4 +1,4 @@
-# Checks the scripts for mistakes without running them.
+# Checks the scripts for mistakes, and runs create.sh with stand-ins for Proxmox and the disk.
 name: Scripts
 on:
   push:
@@ -13,3 +13,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: find . -name '*.sh' -print0 | xargs -0 shellcheck -S warning
+      - run: sudo apt-get update -q && sudo apt-get install -y -q samba-common-bin
+      - run: bash test/create.sh

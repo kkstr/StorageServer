@@ -26,10 +26,36 @@ There is no second copy of these files. RAID covers a failed drive, nothing else
 
 ## The 4 TB disk
 
-- **Without it, the rest should work:** `pve` and `nas` start, and `bulk` is an empty folder that nothing can be written to. Not tried.
+- **Without it, the rest should work:** `pve` and `nas` start, and `bulk` is an empty folder that nothing can be written to. Only tried with stand-ins.
 - **Deleted files** stay in its own `Deleted files` for 30 days and take up space until then. To get it back sooner, delete them there too.
+- **Don't drag a folder into `Deleted files` by hand** to delete it. Files in it that haven't changed for 30 days go for good the next night. The normal
+  delete is right.
 - **To take it out:** turn `pve` off first. It can be read in any Windows PC.
 - The protection of the container is lifted for a moment when `create.sh` first adds the disk, because Proxmox refuses that otherwise.
+
+### If it doesn't connect, for example after a power cut
+
+`nas` runs without it, `bulk` is then empty, and `pve` reports it to the Pi. **There is no second copy, so look first and repair last.**
+
+Linux refuses to write on a Windows disk that is marked as not cleanly closed, which a power cut can leave behind. Reading it still works, and changes
+nothing on it. On `pve`:
+
+```bash
+systemctl status mnt-bulk.mount --no-pager
+journalctl -k -b --no-pager | grep -i ntfs3     # "volume is dirty" is that mark
+lsblk -o NAME,SIZE,UUID                         # which drive it is, such as sdb
+smartctl -H -A /dev/sdb
+mkdir -p /mnt/look
+mount -t ntfs3 -o ro,nodev,nosuid,noexec /dev/disk/by-uuid/BADCF170DCF12773 /mnt/look && ls /mnt/look
+```
+
+1. **Copy what matters somewhere else** while it can be read. What was written just before the power cut can be missing. Then `umount /mnt/look`.
+2. **k decides about the repair.** Only Windows has a real one: turn `pve` off, put the disk in a Windows PC, and run `chkdsk X:` first, which only looks. `chkdsk X: /f`
+   repairs, and writes to the disk. Then turn that PC off with `shutdown /s /t 0`, because its Fast Startup doesn't close the disk.
+3. Back in `pve`, `create.sh --apply` connects it, and restarts `nas` once.
+
+**Don't use** the mount option `force`, which its makers advise against, or `ntfsfix`, which is no `chkdsk`: it empties the disk's journal. If
+`smartctl` reports a failing drive, copy first and don't repair. None of this has been tried here. It comes from the driver's source (Linux 6.17) and the manuals.
 
 ## Passwords
 
@@ -79,6 +105,8 @@ new container first and move the volume to it with `pct move-volume 112 mp0 --ta
 
 ## What has been tried
 
+GitHub runs [test/create.sh](test/create.sh), which tries `create.sh` and the nightly clean-up with stand-ins for Proxmox and the disk.
+
 On 2026-12-25: everything in [test.sh](test.sh), a person's own private folder, a restart, and that 2 GB given up by deleting went back to `pve`.
 The main PC finds it by name. From the main PC a file of 1 GB went to `bulk` and came back the same, at about 70 MB a second each way. An odd name, renaming and the recycle bin
-work there too. **Not tried:** a restart of `pve` with the 4 TB disk, Explorer and a phone.
+work there too. **Not tried:** Explorer and a phone.

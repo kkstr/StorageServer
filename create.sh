@@ -111,7 +111,7 @@ folders_right() {
 # One at a time, because systemctl is content when any of several runs.
 services_run() { local unit; for unit in smbd wsdd2 avahi-daemon empty-deleted.timer; do inside systemctl is-active "$unit" || return 1; done; }
 
-only_shared() { inside sh -c 'id -nG "$1" | grep -qw family && ! testparm -s 2>/dev/null | grep -qx "valid users = $1"' sh "$shared_login"; }
+only_shared() { inside sh -c 'id -nG "$1" | grep -qw family && ! testparm -s 2>/dev/null | grep -qxE "[[:space:]]*valid users = $1"' sh "$shared_login"; }
 
 cleans_up() { [ "$(inside systemctl show -P Result empty-deleted.service)" = success ]; }
 
@@ -231,13 +231,16 @@ if ! has 'mp1: /mnt/bulk,mp=/srv/bulk'; then
     pct set "$id" --protection 1
     trap - EXIT
 fi
-if bulk_there && ! bulk_inside 2>/dev/null; then
+# Only if the node has the disk connected: otherwise a restart helps nobody, and interrupts those who use the other folders.
+if findmnt /mnt/bulk >/dev/null && ! bulk_inside 2>/dev/null; then
     echo "Restarting the container, so that it sees the disk."
     pct reboot "$id"
     for _ in $(seq 30); do if bulk_inside 2>/dev/null; then break; fi; sleep 1; done
 fi
 
-if bulk_inside 2>/dev/null; then inside runuser -u "$bulk_owner" -- mkdir -p "/srv/bulk/Shared/Deleted files"; fi
+if bulk_inside 2>/dev/null; then
+    inside runuser -u "$bulk_owner" -- mkdir -p "/srv/bulk/Shared/Deleted files" || echo "The folder for everyone on the 4 TB disk could not be made."
+fi
 
 if ! conf_is_right 2>/dev/null; then
     smb_conf | inside sh -ec 'cat >/etc/samba/smb.conf.new; testparm -s /etc/samba/smb.conf.new >/dev/null 2>/tmp/testparm || { cat /tmp/testparm; exit 1; }
