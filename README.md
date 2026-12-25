@@ -12,10 +12,10 @@ check-out. k chose a container with Samba and 500 GB. The other settings are Cla
 | Files | 500 GB on a volume of its own, `/srv/files` inside. It only takes what is used from `pve`, and gives it back after deleting |
 | 4 TB disk | Bulk storage for moving large data (k, 2026-12-25): a single SATA disk in `pve`, connected at `/mnt/bulk` there and `/srv/bulk` inside. It came with files on it, so it keeps its Windows format (NTFS) and is never formatted. **It has no RAID** |
 | Address | `192.168.0.15`, set in the container. Network card `BC:24:11:5A:0E:15`, the same after a rebuild. Reserved on the modem by k on 2026-12-25 |
-| In Windows | `\\nas\krist`, `\\nas\shared` and `\\nas\bulk` |
+| In Windows | `\\nas\krist`, `\\nas\shared`, `\\nas\bulk` and `\\nas\bulk-shared` |
 | On Apple devices | `smb://nas.local`. Not tried |
-| Folders | `krist` only for k, `shared` for everyone with a password, `bulk` only for k (Claude's choice, because of the files that are on it) |
-| Shared login | `shared`, for everyone else at home (k, 2026-12-25). It opens only the folder `shared`, where it can also change and delete |
+| Folders | `krist` only for k, `shared` for everyone with a password, `bulk` only for k, because of the files that are on it, and `bulk-shared` for everyone: the folder `Shared` on the same disk (k, 2026-12-25) |
+| Shared login | `shared`, for everyone else at home (k, 2026-12-25). It opens only `shared` and `bulk-shared`, where it can also change and delete |
 | Who gets in | Only from home, only with a password. Nobody logs in to the container itself, and it has no SSH |
 | Deleted files | Go to `Deleted files` in the same folder, for 30 days. **What is overwritten isn't kept** |
 | Protocol | SMB 3 or newer. The files aren't encrypted on the disk |

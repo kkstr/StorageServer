@@ -16,10 +16,11 @@ person=probe$RANDOM
 folder=test-$person
 shared=/srv/files/shared
 bin="$shared/Deleted files"
+bulk=/srv/bulk/Shared # On the 4 TB disk, if that is there.
 work=$(mktemp -d)
 clean_up() {
     # Only what carries this run's own name.
-    rm -rf "${shared:?}/$folder" "${bin:?}/$folder" "$work"
+    rm -rf "${shared:?}/$folder" "${bin:?}/$folder" "${bulk:?}/$folder" "$bulk/Deleted files/$folder" "$work"
     smbpasswd -x "$person" >/dev/null 2>&1
     userdel "$person" 2>/dev/null
 }
@@ -45,9 +46,14 @@ odd_name() { there "put one \"$name\"" && [ "$(stat -c '%G %a' "$shared/$folder/
 large_file() { there "put large; get large back" && cmp large back; }
 both_kept() { there "put one gone; del gone; put two gone; del gone" && [ "$(find "$bin/$folder" -type f | wc -l)" = 2 ]; }
 fresh_stays() { /usr/local/sbin/empty-deleted && [ "$(find "$bin/$folder" -type f | wc -l)" = 2 ]; }
+bulk_works() {
+    in_share bulk-shared "mkdir $folder; cd $folder; put large; get large bulk-back; put one gone; del gone" && cmp large bulk-back &&
+        [ -f "$bulk/Deleted files/$folder/gone" ]
+}
+bulk_stays_inside() { ! in_share bulk-shared 'cd ..; ls' | grep -E ' Shared +D'; }
 private_closed() { # Every private folder that there is.
     local share
-    for share in $(testparm -s 2>/dev/null | sed -n 's/^\[\(.*\)\]$/\1/p' | grep -vxE 'global|shared'); do
+    for share in $(testparm -s 2>/dev/null | sed -n 's/^\[\(.*\)\]$/\1/p' | grep -vxE 'global|shared|bulk-shared'); do
         says ACCESS_DENIED in_share "$share" ls || return 1
     done
 }
@@ -59,6 +65,10 @@ ok "odd names work, and everyone in the family may change the file" odd_name
 ok "a 50 MB file comes back the same" large_file
 ok "both deleted files with one name are kept" both_kept
 ok "the nightly clean-up leaves what was just deleted" fresh_stays
+if [ -d "$bulk" ]; then
+    ok "the shared folder on the 4 TB disk works, with its recycle bin" bulk_works
+    ok "nothing above that folder can be seen" bulk_stays_inside
+fi
 ok "other people's private folders are closed" private_closed
 ok "nobody gets in without a password" says 'ACCESS_DENIED|LOGON_FAILURE' smbclient -N "//$address/shared" -c ls
 ok "nor with a wrong one" says LOGON_FAILURE smbclient -U "$person%wrong" "//$address/shared" -c ls

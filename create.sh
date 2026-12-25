@@ -21,7 +21,7 @@ size=500 # GB for the files, on a volume of its own. It can be made larger later
 people=(krist) # Each gets a private folder. Add a name here, run this again, and set their password.
 shared_login=shared # One login for everyone else at home (k, 2026-12-25). It only gets the folder "shared".
 bulk=BADCF170DCF12773 # The 4 TB disk in pve for moving large data (k, 2026-12-25). It came with files on it, so it is never formatted.
-bulk_owner=krist # The only one who gets in, because of those files.
+bulk_owner=krist # The only one who gets to all of it, because of those files. Everyone else gets its folder "Shared" (k, 2026-12-25).
 keep_deleted=30 # Days that deleted files stay in "Deleted files".
 
 fail() { echo "refused: $*" >&2; exit 1; }
@@ -83,6 +83,8 @@ END
             "$person" "$person" "$person" "$person"
     done
     printf '\n[bulk]\ncomment = 4 TB disk for moving large data\npath = /srv/bulk\nvalid users = %s\nread only = no\ncreate mask = 0600\ndirectory mask = 0700\n' "$bulk_owner"
+    # The disk belongs to one person as a whole, so everyone writes there under that name.
+    printf '\n[bulk-shared]\ncomment = The part of the 4 TB disk for everyone\npath = /srv/bulk/Shared\nvalid users = @family\nforce user = %s\nread only = no\ncreate mask = 0600\ndirectory mask = 0700\n' "$bulk_owner"
     printf '\n[shared]\ncomment = For everyone with a password\npath = /srv/files/shared\nvalid users = @family\nforce group = family\nread only = no\ncreate mask = 0660\ndirectory mask = 0770\n'
 }
 bulk_there() { [ -e "/dev/disk/by-uuid/$bulk" ]; }
@@ -131,7 +133,8 @@ works() {
         result "$(yes_if bulk_line_there)" "the node connects the 4 TB disk when it starts"
         result "$(yes_if bulk_mounted)" "the 4 TB disk is connected, and can be written to"
         result "$(yes_if bulk_inside)" "it is in the container"
-        result "$(yes_if bulk_only_owner)" "only $bulk_owner can open it"
+        result "$(yes_if bulk_only_owner)" "only $bulk_owner can open all of it"
+        result "$(yes_if inside test -d '/srv/bulk/Shared/Deleted files')" "it has a folder for everyone"
     else
         result no "the 4 TB disk"
     fi
@@ -234,6 +237,8 @@ if bulk_there && ! bulk_inside 2>/dev/null; then
     for _ in $(seq 30); do if bulk_inside 2>/dev/null; then break; fi; sleep 1; done
 fi
 
+if bulk_inside 2>/dev/null; then inside runuser -u "$bulk_owner" -- mkdir -p "/srv/bulk/Shared/Deleted files"; fi
+
 if ! conf_is_right 2>/dev/null; then
     smb_conf | inside sh -ec 'cat >/etc/samba/smb.conf.new; testparm -s /etc/samba/smb.conf.new >/dev/null 2>/tmp/testparm || { cat /tmp/testparm; exit 1; }
         mv /etc/samba/smb.conf.new /etc/samba/smb.conf'
@@ -246,7 +251,7 @@ inside sh -ec 'cat >/usr/local/sbin/empty-deleted && chmod 755 /usr/local/sbin/e
 #!/bin/sh
 # Deletes for good what was deleted more than so many days ago. Written by StorageServer/create.sh.
 set -eu
-for bin in /srv/files/*/"Deleted files" /srv/bulk/"Deleted files"; do
+for bin in /srv/files/*/"Deleted files" /srv/bulk/"Deleted files" /srv/bulk/Shared/"Deleted files"; do
     [ -d "\$bin" ] && [ ! -L "\$bin" ] || continue
     find "\$bin" -mindepth 1 ! -type d -ctime "+\${1:-$keep_deleted}" -delete
     find "\$bin" -mindepth 1 -type d -empty -delete
