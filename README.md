@@ -14,6 +14,7 @@ check-out. k chose a container with Samba and 500 GB. The other settings are Cla
 | In Windows | `\\nas\krist` and `\\nas\shared` |
 | On Apple devices | `smb://nas.local`. Not tried |
 | Folders | `krist` only for k, `shared` for everyone with a password |
+| Shared login | `shared`, for everyone else at home (k, 2026-12-25). It opens only the folder `shared`, where it can also change and delete |
 | Who gets in | Only from home, only with a password. Nobody logs in to the container itself, and it has no SSH |
 | Deleted files | Go to `Deleted files` in the same folder, for 30 days. **What is overwritten isn't kept** |
 | Protocol | SMB 3 or newer. The files aren't encrypted on the disk |
@@ -30,7 +31,15 @@ k types them, and keeps them in Dashlane. The same command changes one. From the
 ssh -t root@192.168.0.10 pct exec 112 -- smbpasswd -a krist
 ```
 
-**Another person:** add the name to `people=` in [create.sh](create.sh), copy it to `pve`, run it with `--apply`, and set their password in the same way.
+The shared login has a password of its own:
+
+```bash
+ssh -t root@192.168.0.10 pct exec 112 -- smbpasswd -a shared
+```
+
+Windows uses one login per server at a time, so a PC signed in as `krist` opens `\\nas\shared` with that one.
+
+**Another person with a private folder:** add the name to `people=` in [create.sh](create.sh), copy it to `pve`, run it with `--apply`, and set their password in the same way.
 
 ## Make it larger
 

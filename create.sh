@@ -19,6 +19,7 @@ card=BC:24:11:5A:0E:15 # Always the same made-up network card, so that the modem
 template=debian-13-standard_13.6-1_amd64.tar.zst
 size=500 # GB for the files, on a volume of its own. It can be made larger later, not smaller.
 people=(krist) # Each gets a private folder. Add a name here, run this again, and set their password.
+shared_login=shared # One login for everyone else at home (k, 2026-12-25). It only gets the folder "shared".
 keep_deleted=30 # Days that deleted files stay in "Deleted files".
 
 fail() { echo "refused: $*" >&2; exit 1; }
@@ -93,6 +94,8 @@ folders_right() {
 # One at a time, because systemctl is content when any of several runs.
 services_run() { local unit; for unit in smbd wsdd2 avahi-daemon empty-deleted.timer; do inside systemctl is-active "$unit" || return 1; done; }
 
+only_shared() { inside sh -c 'id -nG "$1" | grep -qw family && ! testparm -s 2>/dev/null | grep -qx "valid users = $1"' sh "$shared_login"; }
+
 cleans_up() { [ "$(inside systemctl show -P Result empty-deleted.service)" = success ]; }
 
 works() {
@@ -109,11 +112,12 @@ works() {
     installed >/dev/null || return 0
     result "$(yes_if conf_is_right)" "Samba's settings are the ones here"
     result "$(yes_if folders_right)" "each folder is only for the people it belongs to"
+    result "$(yes_if only_shared)" "the login $shared_login exists, for the shared folder only"
     result "$(yes_if services_run)" "the services run"
     result "$(yes_if cleans_up)" "the recycle bins were emptied without an error, if it was their time yet"
     result "$(yes_if open 445)" "it answers on $address"
     result "$(yes_if silent 22)" "it has no SSH"
-    for person in "${people[@]}"; do
+    for person in "${people[@]}" "$shared_login"; do
         has_password "$person" || echo "to do:   $person has no password yet: pct exec $id -- smbpasswd -a $person"
     done
 }
@@ -170,6 +174,9 @@ fi
 # shellcheck disable=SC2016 # The variables are for the shell inside.
 inside sh -ec '
     getent group family >/dev/null || groupadd family
+    login=$1; shift
+    id "$login" >/dev/null 2>&1 || useradd --no-create-home --shell /usr/sbin/nologin "$login"
+    usermod -aG family "$login"
     for person; do
         id "$person" >/dev/null 2>&1 || useradd --no-create-home --shell /usr/sbin/nologin "$person"
         usermod -aG family "$person"
@@ -177,7 +184,7 @@ inside sh -ec '
     done
     if [ ! -d /srv/files/shared ]; then install -d -g family -m 2770 /srv/files/shared /srv/files/shared/Photos /srv/files/shared/Files; fi
     # If somebody else could not write here, what they delete would be gone at once. "install -d" also puts right one that is there.
-    install -d -g family -m 2770 "/srv/files/shared/Deleted files"' sh "${people[@]}"
+    install -d -g family -m 2770 "/srv/files/shared/Deleted files"' sh "$shared_login" "${people[@]}"
 
 if ! conf_is_right 2>/dev/null; then
     smb_conf | inside sh -ec 'cat >/etc/samba/smb.conf.new; testparm -s /etc/samba/smb.conf.new >/dev/null 2>/tmp/testparm || { cat /tmp/testparm; exit 1; }
