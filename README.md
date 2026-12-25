@@ -10,7 +10,7 @@ check-out. k chose a container with Samba and 500 GB. The other settings are Cla
 | --- | --- |
 | Where | Container 112, `nas`, on `pve`. Debian 13, without rights on the node, 2 threads, 1 GB memory, 8 GB disk |
 | Files | 500 GB on a volume of its own, `/srv/files` inside. It only takes what is used from `pve`, and gives it back after deleting |
-| Address | `192.168.0.15`, set in the container. Network card `BC:24:11:5A:0E:15`, the same after a rebuild. **Not reserved on the modem yet** |
+| Address | `192.168.0.15`, set in the container. Network card `BC:24:11:5A:0E:15`, the same after a rebuild. Reserved on the modem by k on 2026-12-25 |
 | In Windows | `\\nas\krist` and `\\nas\shared` |
 | On Apple devices | `smb://nas.local`. Not tried |
 | Folders | `krist` only for k, `shared` for everyone with a password |
@@ -18,7 +18,7 @@ check-out. k chose a container with Samba and 500 GB. The other settings are Cla
 | Deleted files | Go to `Deleted files` in the same folder, for 30 days. **What is overwritten isn't kept** |
 | Protocol | SMB 3 or newer. The files aren't encrypted on the disk |
 | Way in | On `pve`: `pct enter 112` |
-| Watched | [`pve`](https://github.com/kkstr/VaultServer/blob/main/monitor/README.md) reports when it stops or a disk is 85% full. [The Pi](https://github.com/kkstr/VaultAssist/blob/main/gatus/README.md) checks port 445, once its part is installed |
+| Watched | [`pve`](https://github.com/kkstr/VaultServer/blob/main/monitor/README.md) reports when it stops or a disk is 85% full. [The Pi](https://github.com/kkstr/VaultAssist/blob/main/gatus/README.md) checks port 445 |
 
 There is no second copy of these files. RAID covers a failed drive, nothing else.
 
