@@ -50,7 +50,7 @@ bulk_works() {
     in_share bulk-shared "mkdir $folder; cd $folder; put large; get large bulk-back; put one gone; del gone" && cmp large bulk-back &&
         [ -f "$bulk/Deleted files/$folder/gone" ]
 }
-bulk_stays_inside() { ! in_share bulk-shared 'cd ..; ls' | grep -E ' Shared +D'; }
+bulk_stays_inside() { local seen; seen=$(in_share bulk-shared 'cd ..; ls') && grep -E ' Deleted files +D' <<<"$seen" && ! grep -E ' Shared +D' <<<"$seen"; }
 private_closed() { # Every private folder that there is.
     local share
     for share in $(testparm -s 2>/dev/null | sed -n 's/^\[\(.*\)\]$/\1/p' | grep -vxE 'global|shared|bulk-shared'); do
